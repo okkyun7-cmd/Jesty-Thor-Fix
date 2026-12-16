@@ -8,6 +8,10 @@ package com.duo.displaypower;
 import java.io.FileInputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 public final class KeyEventWatcher {
     private static final int INPUT_EVENT_SIZE_64 = 24; // 8B sec + 8B usec + 2B type + 2B code + 4B value
@@ -25,6 +29,9 @@ public final class KeyEventWatcher {
     private volatile boolean enabled = true;
     private volatile String currentDevicePath = null;
     private volatile FileInputStream activeStream = null;
+    private volatile ScheduledFuture<?> pendingWakeTask = null;
+    private volatile boolean wokeOnCurrentHold = false;
+    private ScheduledExecutorService timer;
     private Thread thread;
 
     public KeyEventWatcher(Callback callback) {
@@ -33,6 +40,9 @@ public final class KeyEventWatcher {
 
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
+        if (!enabled) {
+            cancelPendingWake();
+        }
     }
 
     public String getCurrentDevicePath() {
@@ -42,6 +52,11 @@ public final class KeyEventWatcher {
     public synchronized void start() {
         if (running) return;
         running = true;
+        timer = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "DuoKeyTimer");
+            t.setDaemon(true);
+            return t;
+        });
         thread = new Thread(this::runLoop, "DuoKeyWatcher");
         thread.setDaemon(true);
         thread.start();
@@ -49,6 +64,11 @@ public final class KeyEventWatcher {
 
     public synchronized void stop() {
         running = false;
+        cancelPendingWake();
+        if (timer != null) {
+            timer.shutdownNow();
+            timer = null;
+        }
         FileInputStream s = activeStream;
         if (s != null) {
             try { s.close(); } catch (Exception ignored) {}
@@ -56,6 +76,27 @@ public final class KeyEventWatcher {
         if (thread != null) {
             thread.interrupt();
         }
+    }
+
+    private void cancelPendingWake() {
+        ScheduledFuture<?> f = pendingWakeTask;
+        pendingWakeTask = null;
+        if (f != null) {
+            f.cancel(false);
+        }
+    }
+
+    private void scheduleHoldToWake() {
+        cancelPendingWake();
+        ScheduledExecutorService exec = timer;
+        if (exec == null || exec.isShutdown()) return;
+        pendingWakeTask = exec.schedule(() -> {
+            if (!running || !enabled) return;
+            if (!DuoHardware.isUpperDpmsOn() || !DuoHardware.isLowerDpmsOff()) return;
+            wokeOnCurrentHold = true;
+            boolean ok = DuoHardware.applyLowerPower(false, "home_long_press_on");
+            callback.onStateChanged(!ok, ok ? "home_long_press_on:OK" : "home_long_press_on:FAIL");
+        }, LONG_PRESS_MS, TimeUnit.MILLISECONDS);
     }
 
     private void runLoop() {
@@ -87,8 +128,10 @@ public final class KeyEventWatcher {
 
                     // Do nothing if upper display is off (device asleep).
                     if (!DuoHardware.isUpperDpmsOn()) {
+                        cancelPendingWake();
                         downTimeMs = 0L;
                         downBlPower = -1;
+                        wokeOnCurrentHold = false;
                         continue;
                     }
 
@@ -96,17 +139,26 @@ public final class KeyEventWatcher {
                     if (value == 1) { // DOWN
                         downTimeMs = eventMs;
                         downBlPower = DuoHardware.readBlPower();
+                        wokeOnCurrentHold = false;
+                        if (enabled && DuoHardware.isLowerDpmsOff()) {
+                            // Match stock Retroid feel: wake immediately once held >= 500 ms (before release).
+                            scheduleHoldToWake();
+                        }
                     } else if (value == 0 && downTimeMs > 0L) { // UP (value == 2 repeat is ignored)
+                        cancelPendingWake();
                         long holdMs = Math.max(0L, eventMs - downTimeMs);
                         int startBl = downBlPower;
+                        boolean alreadyWoke = wokeOnCurrentHold;
                         downTimeMs = 0L;
                         downBlPower = -1;
-                        if (enabled) {
+                        wokeOnCurrentHold = false;
+                        if (enabled && !alreadyWoke) {
                             handleKeyF24Up(holdMs, startBl);
                         }
                     }
                 }
             } catch (Exception ignored) {
+                cancelPendingWake();
                 activeStream = null;
                 currentDevicePath = null;
                 if (running) {
@@ -133,13 +185,10 @@ public final class KeyEventWatcher {
                 boolean ok = DuoHardware.applyLowerPower(true, "home_long_press_off");
                 callback.onStateChanged(ok, ok ? "home_long_press_off:OK" : "home_long_press_off:FAIL");
             }
-        } else {
-            // Lower display is currently True OFF (dpms=Off):
-            // Only restore on a real long press (>= 500 ms); ignore short Home taps.
-            if (holdMs >= LONG_PRESS_MS) {
-                boolean ok = DuoHardware.applyLowerPower(false, "home_long_press_on");
-                callback.onStateChanged(!ok, ok ? "home_long_press_on:OK" : "home_long_press_on:FAIL");
-            }
+        } else if (holdMs >= LONG_PRESS_MS) {
+            // Fallback in case hold crossed threshold just before timer fired.
+            boolean ok = DuoHardware.applyLowerPower(false, "home_long_press_on");
+            callback.onStateChanged(!ok, ok ? "home_long_press_on:OK" : "home_long_press_on:FAIL");
         }
     }
 }

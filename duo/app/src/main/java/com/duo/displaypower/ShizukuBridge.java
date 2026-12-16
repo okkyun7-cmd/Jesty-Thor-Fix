@@ -67,7 +67,7 @@ public final class ShizukuBridge {
             .daemon(true)
             .processNameSuffix("duo_display")
             .debuggable(false)
-            .version(3);
+            .version(4);
 
     private static final ServiceConnection CONNECTION = new ServiceConnection() {
         @Override
@@ -210,8 +210,9 @@ public final class ShizukuBridge {
 
     public static boolean shouldReapplyOnWake(Context ctx) {
         String policy = DuoPrefs.getWakePolicy(ctx);
-        // Stock Retroid keeps lower display OFF across sleep->wake (verified bl_power=1 -> wake -> bl_power=1).
-        return DuoPrefs.WAKE_STOCK.equals(policy) || DuoPrefs.WAKE_ALWAYS_OFF.equals(policy);
+        if (DuoPrefs.WAKE_ALWAYS_OFF.equals(policy)) return true;
+        // Stock Retroid keeps lower display OFF across sleep->wake when user had it OFF.
+        return DuoPrefs.WAKE_STOCK.equals(policy) && DuoPrefs.isDesiredOff(ctx);
     }
 
     public static void syncAppSideState(Context ctx) {
@@ -228,7 +229,6 @@ public final class ShizukuBridge {
 
         boolean needWakeGuard = DuoPrefs.isEnabled(ctx)
                 && shouldReapplyOnWake(ctx)
-                && DuoPrefs.isDesiredOff(ctx)
                 && isConnected();
         Intent fgs = new Intent(ctx, WakeGuardService.class);
         if (needWakeGuard) {

@@ -21,7 +21,7 @@ public class WakeGuardService extends Service {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (!Intent.ACTION_SCREEN_ON.equals(intent.getAction())) return;
-            if (!DuoPrefs.isEnabled(context) || !DuoPrefs.isDesiredOff(context)) return;
+            if (!DuoPrefs.isEnabled(context)) return;
             if (!ShizukuBridge.shouldReapplyOnWake(context)) return;
 
             // Verify upper screen is interactive, then wait 1 second before re-applying lower power-off.
@@ -31,7 +31,7 @@ public class WakeGuardService extends Service {
             handler.postDelayed(() -> new Thread(() -> {
                 PowerManager pm2 = context.getSystemService(PowerManager.class);
                 if (pm2 != null && !pm2.isInteractive()) return;
-                if (ShizukuBridge.isConnected() && DuoPrefs.isDesiredOff(context)) {
+                if (ShizukuBridge.isConnected() && ShizukuBridge.shouldReapplyOnWake(context)) {
                     ShizukuBridge.setLowerPower(context, true, "wake_reapply");
                 }
             }).start(), 1000L);
