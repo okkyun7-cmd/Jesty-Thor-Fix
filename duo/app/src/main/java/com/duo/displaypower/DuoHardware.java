@@ -103,6 +103,12 @@ public final class DuoHardware {
         try { return Integer.parseInt(s); } catch (Exception e) { return -1; }
     }
 
+    /** Wakes the app's own WakeGuardService when the UI process was closed by the user. */
+    public static void startOwnWakeGuardService() {
+        execWithTimeout("am", "start-foreground-service", "-n",
+                "com.duo.displaypower/.WakeGuardService");
+    }
+
     private static String readSysfs(String path) {
         try (BufferedReader br = new BufferedReader(new FileReader(path))) {
             String line = br.readLine();

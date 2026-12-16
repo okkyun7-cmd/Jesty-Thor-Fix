@@ -12,6 +12,8 @@ public class DuoDisplayUserService extends IDuoDisplayService.Stub {
     private final RemoteCallbackList<IDuoDisplayCallback> callbacks = new RemoteCallbackList<>();
     private volatile boolean enabled = true;
     private volatile boolean desiredOff = false;
+    private volatile boolean reconciled = false;
+    private volatile String wakePolicy = "stock";
     private volatile String lastAction = "INIT";
 
     public DuoDisplayUserService() {
@@ -25,12 +27,20 @@ public class DuoDisplayUserService extends IDuoDisplayService.Stub {
 
     private void broadcastState(boolean lowerOff, String action) {
         int n = callbacks.beginBroadcast();
+        int delivered = 0;
         for (int i = 0; i < n; i++) {
             try {
                 callbacks.getBroadcastItem(i).onStateChanged(lowerOff, action);
+                delivered++;
             } catch (Exception ignored) {}
         }
         callbacks.finishBroadcast();
+
+        // If the app UI process was closed, wake WakeGuardService so the lower-off
+        // notification and post-wake True OFF re-apply still work reliably.
+        if (delivered == 0 && lowerOff && enabled && !"always_on".equals(wakePolicy)) {
+            DuoHardware.startOwnWakeGuardService();
+        }
     }
 
     @Override
@@ -80,12 +90,25 @@ public class DuoDisplayUserService extends IDuoDisplayService.Stub {
     }
 
     @Override
-    public void reconcileOnStart(boolean desiredOff) {
-        this.desiredOff = desiredOff;
-        if (!desiredOff && DuoHardware.isLowerDpmsOff()) {
+    public void reconcileOnStart(boolean appDesiredOff) {
+        if (reconciled) {
+            // Daemon is already live (e.g., app process restarted by WakeGuardService):
+            // keep the daemon's authoritative state instead of overwriting it.
+            return;
+        }
+        reconciled = true;
+        this.desiredOff = appDesiredOff;
+        if (!appDesiredOff && DuoHardware.isLowerDpmsOff()) {
             boolean ok = DuoHardware.applyLowerPower(false, "startup_reconcile");
             this.lastAction = ok ? "startup_reconcile:OK" : "startup_reconcile:FAIL";
             broadcastState(DuoHardware.isLowerDpmsOff(), this.lastAction);
+        }
+    }
+
+    @Override
+    public void setWakePolicy(String policy) {
+        if (policy != null && !policy.isEmpty()) {
+            this.wakePolicy = policy;
         }
     }
 

@@ -67,7 +67,7 @@ public final class ShizukuBridge {
             .daemon(true)
             .processNameSuffix("duo_display")
             .debuggable(false)
-            .version(4);
+            .version(5);
 
     private static final ServiceConnection CONNECTION = new ServiceConnection() {
         @Override
@@ -84,8 +84,16 @@ public final class ShizukuBridge {
                 remoteService.registerCallback(REMOTE_CALLBACK);
                 if (appContext != null) {
                     remoteService.setEnabled(DuoPrefs.isEnabled(appContext));
+                    remoteService.setWakePolicy(DuoPrefs.getWakePolicy(appContext));
                     remoteService.reconcileOnStart(DuoPrefs.isDesiredOff(appContext));
-                    // Startup state sync from getStatusJson()
+                    // Sync app's desiredOff from the live daemon's authoritative status.
+                    String json = remoteService.getStatusJson();
+                    if (json != null) {
+                        JSONObject o = new JSONObject(json);
+                        boolean daemonOff = o.optBoolean("desiredOff", false)
+                                || "Off".equalsIgnoreCase(o.optString("dpms", "On"));
+                        DuoPrefs.setDesiredOff(appContext, daemonOff);
+                    }
                     syncAppSideState(appContext);
                 }
             } catch (Exception e) {
@@ -187,6 +195,16 @@ public final class ShizukuBridge {
         IDuoDisplayService svc = remoteService;
         if (svc != null) {
             try { svc.setEnabled(enabled); } catch (Exception ignored) {}
+        }
+        syncAppSideState(ctx);
+        notifyListeners();
+    }
+
+    public static void setWakePolicy(Context ctx, String policy) {
+        DuoPrefs.setWakePolicy(ctx, policy);
+        IDuoDisplayService svc = remoteService;
+        if (svc != null) {
+            try { svc.setWakePolicy(policy); } catch (Exception ignored) {}
         }
         syncAppSideState(ctx);
         notifyListeners();

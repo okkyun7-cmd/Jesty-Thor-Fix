@@ -138,7 +138,7 @@ public class MainActivity extends Activity implements ShizukuBridge.Listener {
             String p = (id == 2) ? DuoPrefs.WAKE_ALWAYS_OFF
                     : (id == 3) ? DuoPrefs.WAKE_ALWAYS_ON : DuoPrefs.WAKE_STOCK;
             DuoPrefs.setWakePolicy(this, p);
-            ShizukuBridge.syncAppSideState(this);
+            ShizukuBridge.setWakePolicy(this, p);
         });
         root.addView(rgWake);
 

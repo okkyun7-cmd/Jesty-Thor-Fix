@@ -11,5 +11,6 @@ interface IDuoDisplayService {
     void reconcileOnStart(boolean desiredOff) = 6;
     void registerCallback(IDuoDisplayCallback callback) = 7;
     void unregisterCallback(IDuoDisplayCallback callback) = 8;
+    void setWakePolicy(String policy) = 9;
     void destroy() = 16777114;
 }
