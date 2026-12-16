@@ -62,6 +62,7 @@ public final class KeyEventWatcher {
         byte[] buf = new byte[INPUT_EVENT_SIZE_64];
         ByteBuffer bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN);
         long downTimeMs = 0L;
+        int downBlPower = -1;
 
         while (running) {
             String path = InputDeviceFinder.findBuiltInControllerEventPath();
@@ -84,14 +85,24 @@ public final class KeyEventWatcher {
                     int value = bb.getInt(20);
                     if (type != EV_KEY || code != KEY_F24) continue;
 
+                    // Do nothing if upper display is off (device asleep).
+                    if (!DuoHardware.isUpperDpmsOn()) {
+                        downTimeMs = 0L;
+                        downBlPower = -1;
+                        continue;
+                    }
+
                     long eventMs = bb.getLong(0) * 1000L + (bb.getLong(8) / 1000L);
                     if (value == 1) { // DOWN
                         downTimeMs = eventMs;
+                        downBlPower = DuoHardware.readBlPower();
                     } else if (value == 0 && downTimeMs > 0L) { // UP (value == 2 repeat is ignored)
                         long holdMs = Math.max(0L, eventMs - downTimeMs);
+                        int startBl = downBlPower;
                         downTimeMs = 0L;
+                        downBlPower = -1;
                         if (enabled) {
-                            handleKeyF24Up(holdMs);
+                            handleKeyF24Up(holdMs, startBl);
                         }
                     }
                 }
@@ -105,12 +116,20 @@ public final class KeyEventWatcher {
         }
     }
 
-    private void handleKeyF24Up(long holdMs) {
+    private void handleKeyF24Up(long holdMs, int downBlPower) {
+        if (!DuoHardware.isUpperDpmsOn()) {
+            return;
+        }
         if (!DuoHardware.isLowerDpmsOff()) {
             // Lower display is currently ON (dpms=On):
-            // Wait 300 ms for Retroid firmware; if it blanked (bl_power == 1), escalate to True OFF.
+            // Wait 300 ms for Retroid firmware; escalate to True OFF ONLY if bl_power
+            // transitioned 0 -> 1 during this key press (prevents short-tap false triggers
+            // when bl_power was already 1).
             try { Thread.sleep(RETROID_SETTLE_MS); } catch (InterruptedException e) { return; }
-            if (DuoHardware.readBlPower() == 1) {
+            if (!DuoHardware.isUpperDpmsOn()) {
+                return;
+            }
+            if (downBlPower == 0 && DuoHardware.readBlPower() == 1) {
                 boolean ok = DuoHardware.applyLowerPower(true, "home_long_press_off");
                 callback.onStateChanged(ok, ok ? "home_long_press_off:OK" : "home_long_press_off:FAIL");
             }

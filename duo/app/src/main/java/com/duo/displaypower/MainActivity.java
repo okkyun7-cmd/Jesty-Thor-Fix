@@ -207,6 +207,7 @@ public class MainActivity extends Activity implements ShizukuBridge.Listener {
                 try {
                     JSONObject o = new JSONObject(json);
                     boolean lowerFound = o.optBoolean("lowerDisplayFound", false);
+                    int lowerId = o.optInt("lowerDisplayId", -1);
                     String inputDev = o.optString("inputDevice", "none");
                     boolean inputMissing = inputDev == null || inputDev.isEmpty() || "none".equals(inputDev);
 
@@ -217,7 +218,9 @@ public class MainActivity extends Activity implements ShizukuBridge.Listener {
                     if (inputMissing) {
                         sb.append("경고: 홈키 입력 장치를 찾지 못함\n");
                     }
-                    sb.append("DSI-2 dpms: ").append(o.optString("dpms"))
+                    sb.append("하단 디스플레이: ")
+                            .append(lowerFound ? ("id=" + lowerId + " (확인됨)") : "찾지 못함")
+                            .append("\nDSI-2 dpms: ").append(o.optString("dpms"))
                             .append("\npanel1 bl_power: ").append(o.optInt("blPower"))
                             .append("\n입력 장치: ").append(inputMissing ? "홈키 입력 장치를 찾지 못함" : inputDev)
                             .append("\n마지막 동작: ").append(o.optString("lastAction"));

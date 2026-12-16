@@ -14,6 +14,7 @@ import android.os.IBinder;
 import org.json.JSONObject;
 
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import rikka.shizuku.Shizuku;
 
@@ -33,7 +34,21 @@ public final class ShizukuBridge {
     private static volatile IDuoDisplayService remoteService;
     private static volatile State state = State.UNAVAILABLE;
     private static volatile Context appContext;
+    private static final AtomicBoolean shizukuListenersRegistered = new AtomicBoolean(false);
     private static final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
+
+    private static final Shizuku.OnBinderReceivedListener BINDER_RECEIVED_LISTENER =
+            ShizukuBridge::refreshAndBind;
+
+    private static final Shizuku.OnBinderDeadListener BINDER_DEAD_LISTENER = () -> {
+        remoteService = null;
+        state = State.UNAVAILABLE;
+        Context ctx = appContext;
+        if (ctx != null) {
+            syncAppSideState(ctx);
+        }
+        notifyListeners();
+    };
 
     private static final IDuoDisplayCallback REMOTE_CALLBACK = new IDuoDisplayCallback.Stub() {
         @Override
@@ -52,7 +67,7 @@ public final class ShizukuBridge {
             .daemon(true)
             .processNameSuffix("duo_display")
             .debuggable(false)
-            .version(2);
+            .version(3);
 
     private static final ServiceConnection CONNECTION = new ServiceConnection() {
         @Override
@@ -92,6 +107,12 @@ public final class ShizukuBridge {
 
     public static void init(Context ctx) {
         appContext = ctx.getApplicationContext();
+        if (shizukuListenersRegistered.compareAndSet(false, true)) {
+            try {
+                Shizuku.addBinderReceivedListenerSticky(BINDER_RECEIVED_LISTENER);
+                Shizuku.addBinderDeadListener(BINDER_DEAD_LISTENER);
+            } catch (Throwable ignored) {}
+        }
         refreshAndBind();
     }
 

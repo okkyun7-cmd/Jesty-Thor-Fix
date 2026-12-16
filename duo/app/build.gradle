@@ -23,9 +23,30 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    signingConfigs {
+        duoFixed {
+            def ksPath = System.getenv('DUO_KEYSTORE_PATH')
+            if (ksPath != null && !ksPath.isEmpty() && file(ksPath).exists()) {
+                storeFile file(ksPath)
+                storePassword System.getenv('DUO_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('DUO_KEY_ALIAS')
+                keyPassword System.getenv('DUO_KEY_PASSWORD')
+                storeType 'PKCS12'
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (signingConfigs.duoFixed.storeFile != null) {
+                signingConfig signingConfigs.duoFixed
+            }
+        }
         release {
             minifyEnabled false
+            if (signingConfigs.duoFixed.storeFile != null) {
+                signingConfig signingConfigs.duoFixed
+            }
         }
     }
 }

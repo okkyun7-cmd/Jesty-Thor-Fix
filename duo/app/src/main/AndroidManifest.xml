@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
+        android:name=".DuoApplication"
         android:allowBackup="false"
         android:label="Duo Display Power"
         android:theme="@android:style/Theme.DeviceDefault.DayNight">
