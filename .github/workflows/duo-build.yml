@@ -1,0 +1,44 @@
+name: Build Duo Display Power APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - duo-display-power
+    paths:
+      - 'duo/**'
+      - '.github/workflows/duo-build.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Build Debug APK
+        working-directory: duo
+        run: gradle assembleDebug --no-daemon
+
+      - name: Rename APK
+        run: cp duo/app/build/outputs/apk/debug/app-debug.apk DuoDisplayPower-0.1.0-duo.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: duo-display-power-apk
+          path: |
+            DuoDisplayPower-0.1.0-duo.apk
+            duo/scripts/shizuku-start.sh
+          retention-days: 3

@@ -1,0 +1,108 @@
+/*
+ * GPL-3.0-or-later
+ * Shizuku UserService (daemon mode, runs as shell UID 2000 or root UID 0).
+ */
+package com.duo.displaypower;
+
+import android.os.Process;
+import android.os.RemoteCallbackList;
+
+public class DuoDisplayUserService extends IDuoDisplayService.Stub {
+    private final KeyEventWatcher watcher;
+    private final RemoteCallbackList<IDuoDisplayCallback> callbacks = new RemoteCallbackList<>();
+    private volatile boolean enabled = true;
+    private volatile boolean desiredOff = false;
+    private volatile String lastAction = "INIT";
+
+    public DuoDisplayUserService() {
+        this.watcher = new KeyEventWatcher((lowerOff, action) -> {
+            this.desiredOff = lowerOff;
+            this.lastAction = action;
+            broadcastState(lowerOff, action);
+        });
+        this.watcher.start();
+    }
+
+    private void broadcastState(boolean lowerOff, String action) {
+        int n = callbacks.beginBroadcast();
+        for (int i = 0; i < n; i++) {
+            try {
+                callbacks.getBroadcastItem(i).onStateChanged(lowerOff, action);
+            } catch (Exception ignored) {}
+        }
+        callbacks.finishBroadcast();
+    }
+
+    @Override
+    public boolean isAlive() {
+        return true;
+    }
+
+    @Override
+    public int getUid() {
+        return Process.myUid();
+    }
+
+    @Override
+    public String getStatusJson() {
+        String dpms = DuoHardware.readLowerDpms();
+        int bl = DuoHardware.readBlPower();
+        String dev = watcher.getCurrentDevicePath();
+        DuoHardware.DisplayIds ids = DuoHardware.resolveDisplayIds();
+        boolean lowerFound = ids.lowerId > 0 && ids.lowerId != ids.upperId;
+        return "{\"uid\":" + Process.myUid()
+                + ",\"enabled\":" + enabled
+                + ",\"desiredOff\":" + desiredOff
+                + ",\"lowerDisplayFound\":" + lowerFound
+                + ",\"lowerDisplayId\":" + ids.lowerId
+                + ",\"dpms\":\"" + dpms + "\""
+                + ",\"blPower\":" + bl
+                + ",\"inputDevice\":\"" + (dev == null ? "none" : dev) + "\""
+                + ",\"lastAction\":\"" + lastAction + "\"}";
+    }
+
+    @Override
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+        this.watcher.setEnabled(enabled);
+        this.lastAction = enabled ? "ENABLED" : "DISABLED";
+    }
+
+    @Override
+    public boolean setLowerPower(boolean off, String reason) {
+        boolean ok = DuoHardware.applyLowerPower(off, reason);
+        if (ok) {
+            this.desiredOff = off;
+        }
+        this.lastAction = reason + (ok ? ":OK" : ":FAIL");
+        broadcastState(DuoHardware.isLowerDpmsOff(), this.lastAction);
+        return ok;
+    }
+
+    @Override
+    public void reconcileOnStart(boolean desiredOff) {
+        this.desiredOff = desiredOff;
+        if (!desiredOff && DuoHardware.isLowerDpmsOff()) {
+            boolean ok = DuoHardware.applyLowerPower(false, "startup_reconcile");
+            this.lastAction = ok ? "startup_reconcile:OK" : "startup_reconcile:FAIL";
+            broadcastState(DuoHardware.isLowerDpmsOff(), this.lastAction);
+        }
+    }
+
+    @Override
+    public void registerCallback(IDuoDisplayCallback callback) {
+        if (callback != null) callbacks.register(callback);
+    }
+
+    @Override
+    public void unregisterCallback(IDuoDisplayCallback callback) {
+        if (callback != null) callbacks.unregister(callback);
+    }
+
+    @Override
+    public void destroy() {
+        watcher.stop();
+        callbacks.kill();
+        System.exit(0);
+    }
+}
