@@ -28,11 +28,12 @@ jobs:
           gradle-version: '8.10.2'
 
       - name: Decode signing keystore
-        if: ${{ secrets.DUO_KEYSTORE_BASE64 != '' }}
         env:
           DUO_KEYSTORE_BASE64: ${{ secrets.DUO_KEYSTORE_BASE64 }}
         run: |
-          printf '%s' "$DUO_KEYSTORE_BASE64" | base64 -d > "${RUNNER_TEMP}/duo-signing.p12"
+          if [ -n "$DUO_KEYSTORE_BASE64" ]; then
+            printf '%s' "$DUO_KEYSTORE_BASE64" | base64 -d > "${RUNNER_TEMP}/duo-signing.p12"
+          fi
 
       - name: Build APK
         working-directory: duo
