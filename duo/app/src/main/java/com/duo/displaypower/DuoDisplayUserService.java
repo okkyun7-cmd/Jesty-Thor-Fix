@@ -18,16 +18,14 @@ public class DuoDisplayUserService extends IDuoDisplayService.Stub {
     private volatile String lastAction = "INIT";
 
     public DuoDisplayUserService() {
+        this.wakeWatcher = new WakeEventWatcher(this::handleWakeSettled);
         this.watcher = new KeyEventWatcher((lowerOff, action) -> {
-            if (this.wakeWatcher != null) {
-                this.wakeWatcher.cancelPendingWake();
-            }
+            this.wakeWatcher.cancelPendingWake();
             this.desiredOff = lowerOff;
             this.lastAction = action;
             broadcastState(lowerOff, action);
         });
         this.watcher.start();
-        this.wakeWatcher = new WakeEventWatcher(this::handleWakeSettled);
         this.wakeWatcher.start();
     }
 
