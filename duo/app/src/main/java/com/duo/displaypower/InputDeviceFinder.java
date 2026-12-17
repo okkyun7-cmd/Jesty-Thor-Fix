@@ -57,4 +57,38 @@ public final class InputDeviceFinder {
         }
         return null;
     }
+
+    /** Finds a built-in input device event path by exact Name="..." (e.g. pmic_pwrkey, hall_switch). */
+    public static String findEventPathByName(String exactName) {
+        try (BufferedReader br = new BufferedReader(new FileReader("/proc/bus/input/devices"))) {
+            String line;
+            boolean nameOk = false;
+            String eventNode = null;
+            String needle = "Name=\"" + exactName + "\"";
+
+            while ((line = br.readLine()) != null) {
+                if (line.trim().isEmpty()) {
+                    if (nameOk && eventNode != null) {
+                        return "/dev/input/" + eventNode;
+                    }
+                    nameOk = false;
+                    eventNode = null;
+                    continue;
+                }
+                if (line.startsWith("N:")) {
+                    nameOk = line.contains(needle);
+                } else if (line.startsWith("H:")) {
+                    Matcher m = EVENT_PATTERN.matcher(line);
+                    if (m.find()) {
+                        eventNode = "event" + m.group(1);
+                    }
+                }
+            }
+            if (nameOk && eventNode != null) {
+                return "/dev/input/" + eventNode;
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
 }

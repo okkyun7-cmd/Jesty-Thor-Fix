@@ -103,10 +103,11 @@ public final class DuoHardware {
         try { return Integer.parseInt(s); } catch (Exception e) { return -1; }
     }
 
-    /** Wakes the app's own WakeGuardService when the UI process was closed by the user. */
-    public static void startOwnWakeGuardService() {
-        execWithTimeout("am", "start-foreground-service", "-n",
-                "com.duo.displaypower/.WakeGuardService");
+    /** Updates the app's notification & saved desiredOff when the UI process was closed. */
+    public static void notifyAppReceiver(boolean lowerOff) {
+        execWithTimeout("am", "broadcast", "-n",
+                "com.duo.displaypower/.DuoNotifReceiver",
+                "--ez", "lower_off", String.valueOf(lowerOff));
     }
 
     private static String readSysfs(String path) {

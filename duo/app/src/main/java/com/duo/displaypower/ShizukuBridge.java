@@ -67,7 +67,7 @@ public final class ShizukuBridge {
             .daemon(true)
             .processNameSuffix("duo_display")
             .debuggable(false)
-            .version(5);
+            .version(6);
 
     private static final ServiceConnection CONNECTION = new ServiceConnection() {
         @Override
@@ -244,16 +244,9 @@ public final class ShizukuBridge {
         } catch (Exception ignored) {}
 
         DuoNotification.updateLowerOffNotification(ctx, isOff);
-
-        boolean needWakeGuard = DuoPrefs.isEnabled(ctx)
-                && shouldReapplyOnWake(ctx)
-                && isConnected();
-        Intent fgs = new Intent(ctx, WakeGuardService.class);
-        if (needWakeGuard) {
-            try { ctx.startForegroundService(fgs); } catch (Exception ignored) {}
-        } else {
-            ctx.stopService(fgs);
-        }
+        // Post-wake re-apply is handled directly inside the daemon WakeEventWatcher;
+        // ensure no legacy foreground service remains running.
+        try { ctx.stopService(new Intent(ctx, WakeGuardService.class)); } catch (Exception ignored) {}
     }
 
     private static void notifyListeners() {

@@ -40,6 +40,11 @@
                 android:value="Re-applies user-requested lower display power-off after wake" />
         </service>
 
+        <receiver
+            android:name=".DuoNotifReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

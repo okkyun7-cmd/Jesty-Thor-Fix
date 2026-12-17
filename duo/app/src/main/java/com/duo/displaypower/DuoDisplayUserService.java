@@ -9,6 +9,7 @@ import android.os.RemoteCallbackList;
 
 public class DuoDisplayUserService extends IDuoDisplayService.Stub {
     private final KeyEventWatcher watcher;
+    private final WakeEventWatcher wakeWatcher;
     private final RemoteCallbackList<IDuoDisplayCallback> callbacks = new RemoteCallbackList<>();
     private volatile boolean enabled = true;
     private volatile boolean desiredOff = false;
@@ -23,6 +24,23 @@ public class DuoDisplayUserService extends IDuoDisplayService.Stub {
             broadcastState(lowerOff, action);
         });
         this.watcher.start();
+        this.wakeWatcher = new WakeEventWatcher(this::handleWakeSettled);
+        this.wakeWatcher.start();
+    }
+
+    private void handleWakeSettled() {
+        if (!enabled) return;
+        boolean shouldReapply = "always_off".equals(wakePolicy)
+                || ("stock".equals(wakePolicy) && desiredOff);
+        if (!shouldReapply) return;
+        if (!DuoHardware.isUpperDpmsOn()) return;
+        if (DuoHardware.isLowerDpmsOff()) return;
+        boolean ok = DuoHardware.applyLowerPower(true, "wake_reapply");
+        this.lastAction = ok ? "wake_reapply:OK" : "wake_reapply:FAIL";
+        if (ok) {
+            this.desiredOff = true;
+        }
+        broadcastState(DuoHardware.isLowerDpmsOff(), this.lastAction);
     }
 
     private void broadcastState(boolean lowerOff, String action) {
@@ -36,10 +54,10 @@ public class DuoDisplayUserService extends IDuoDisplayService.Stub {
         }
         callbacks.finishBroadcast();
 
-        // If the app UI process was closed, wake WakeGuardService so the lower-off
-        // notification and post-wake True OFF re-apply still work reliably.
-        if (delivered == 0 && lowerOff && enabled && !"always_on".equals(wakePolicy)) {
-            DuoHardware.startOwnWakeGuardService();
+        // If the app UI process was closed, notify DuoNotifReceiver so the status
+        // notification stays accurate without background FGS restrictions.
+        if (delivered == 0) {
+            DuoHardware.notifyAppReceiver(lowerOff);
         }
     }
 
@@ -125,6 +143,7 @@ public class DuoDisplayUserService extends IDuoDisplayService.Stub {
     @Override
     public void destroy() {
         watcher.stop();
+        wakeWatcher.stop();
         callbacks.kill();
         System.exit(0);
     }
