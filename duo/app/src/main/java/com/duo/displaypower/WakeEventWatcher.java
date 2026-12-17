@@ -54,11 +54,15 @@ public final class WakeEventWatcher {
         hallThread.start();
     }
 
-    public synchronized void stop() {
-        running = false;
+    public void cancelPendingWake() {
         ScheduledFuture<?> f = pendingCheck;
         pendingCheck = null;
         if (f != null) f.cancel(false);
+    }
+
+    public synchronized void stop() {
+        running = false;
+        cancelPendingWake();
         if (scheduler != null) {
             scheduler.shutdownNow();
             scheduler = null;

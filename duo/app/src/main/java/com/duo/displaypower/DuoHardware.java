@@ -105,7 +105,7 @@ public final class DuoHardware {
 
     /** Updates the app's notification & saved desiredOff when the UI process was closed. */
     public static void notifyAppReceiver(boolean lowerOff) {
-        execWithTimeout("am", "broadcast", "-n",
+        execWithTimeout("am", "broadcast", "-f", "0x20", "-n",
                 "com.duo.displaypower/.DuoNotifReceiver",
                 "--ez", "lower_off", String.valueOf(lowerOff));
     }

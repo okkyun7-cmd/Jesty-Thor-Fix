@@ -19,6 +19,9 @@ public class DuoDisplayUserService extends IDuoDisplayService.Stub {
 
     public DuoDisplayUserService() {
         this.watcher = new KeyEventWatcher((lowerOff, action) -> {
+            if (this.wakeWatcher != null) {
+                this.wakeWatcher.cancelPendingWake();
+            }
             this.desiredOff = lowerOff;
             this.lastAction = action;
             broadcastState(lowerOff, action);
@@ -43,7 +46,7 @@ public class DuoDisplayUserService extends IDuoDisplayService.Stub {
         broadcastState(DuoHardware.isLowerDpmsOff(), this.lastAction);
     }
 
-    private void broadcastState(boolean lowerOff, String action) {
+    private synchronized void broadcastState(boolean lowerOff, String action) {
         int n = callbacks.beginBroadcast();
         int delivered = 0;
         for (int i = 0; i < n; i++) {
@@ -98,6 +101,9 @@ public class DuoDisplayUserService extends IDuoDisplayService.Stub {
 
     @Override
     public boolean setLowerPower(boolean off, String reason) {
+        if (this.wakeWatcher != null) {
+            this.wakeWatcher.cancelPendingWake();
+        }
         boolean ok = DuoHardware.applyLowerPower(off, reason);
         if (ok) {
             this.desiredOff = off;

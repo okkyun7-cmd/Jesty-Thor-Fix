@@ -15,7 +15,6 @@ import android.content.Intent;
 public final class DuoNotification {
     public static final String CHANNEL_ID = "duo_lower_off";
     public static final int NOTIF_ID_LOWER_OFF = 2001;
-    public static final int NOTIF_ID_WAKE_FGS = 2002;
 
     private DuoNotification() {}
 

@@ -6,7 +6,6 @@ package com.duo.displaypower;
 
 import android.content.ComponentName;
 import android.content.Context;
-import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
 import android.os.IBinder;
@@ -67,7 +66,7 @@ public final class ShizukuBridge {
             .daemon(true)
             .processNameSuffix("duo_display")
             .debuggable(false)
-            .version(6);
+            .version(7);
 
     private static final ServiceConnection CONNECTION = new ServiceConnection() {
         @Override
@@ -244,9 +243,6 @@ public final class ShizukuBridge {
         } catch (Exception ignored) {}
 
         DuoNotification.updateLowerOffNotification(ctx, isOff);
-        // Post-wake re-apply is handled directly inside the daemon WakeEventWatcher;
-        // ensure no legacy foreground service remains running.
-        try { ctx.stopService(new Intent(ctx, WakeGuardService.class)); } catch (Exception ignored) {}
     }
 
     private static void notifyListeners() {
