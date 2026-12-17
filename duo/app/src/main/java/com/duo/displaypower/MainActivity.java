@@ -116,9 +116,19 @@ public class MainActivity extends Activity implements ShizukuBridge.Listener {
         swEnabled = new Switch(this);
         swEnabled.setText("좌측 하단 홈키 길게 누르기 True OFF 사용");
         swEnabled.setChecked(DuoPrefs.isEnabled(this));
-        swEnabled.setPadding(0, pad / 2, 0, pad / 2);
+        swEnabled.setPadding(0, pad / 2, 0, pad / 4);
         swEnabled.setOnCheckedChangeListener((b, checked) -> ShizukuBridge.setEnabled(this, checked));
         root.addView(swEnabled);
+
+        Switch swNotif = new Switch(this);
+        swNotif.setText("하단 꺼짐 상태 알림 표시");
+        swNotif.setChecked(DuoPrefs.isShowNotif(this));
+        swNotif.setPadding(0, 0, 0, pad / 2);
+        swNotif.setOnCheckedChangeListener((b, checked) -> {
+            DuoPrefs.setShowNotif(this, checked);
+            ShizukuBridge.syncAppSideState(this);
+        });
+        root.addView(swNotif);
 
         TextView tvWake = new TextView(this);
         tvWake.setText("화면 깨운 뒤 하단 동작:");

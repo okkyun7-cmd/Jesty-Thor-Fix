@@ -45,7 +45,7 @@ public final class DuoNotification {
     public static void updateLowerOffNotification(Context ctx, boolean lowerIsTrueOff) {
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         if (nm == null) return;
-        if (lowerIsTrueOff) {
+        if (lowerIsTrueOff && DuoPrefs.isShowNotif(ctx)) {
             nm.notify(NOTIF_ID_LOWER_OFF, buildLowerOffNotification(ctx));
         } else {
             nm.cancel(NOTIF_ID_LOWER_OFF);

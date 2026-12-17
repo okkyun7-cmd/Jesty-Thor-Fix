@@ -16,6 +16,7 @@ public final class DuoPrefs {
     private static final String KEY_ENABLED = "enabled";
     private static final String KEY_WAKE_POLICY = "wake_policy";
     private static final String KEY_DESIRED_OFF = "desired_off";
+    private static final String KEY_SHOW_NOTIF = "show_notif";
 
     private DuoPrefs() {}
 
@@ -45,5 +46,13 @@ public final class DuoPrefs {
 
     public static void setDesiredOff(Context ctx, boolean off) {
         sp(ctx).edit().putBoolean(KEY_DESIRED_OFF, off).apply();
+    }
+
+    public static boolean isShowNotif(Context ctx) {
+        return sp(ctx).getBoolean(KEY_SHOW_NOTIF, false);
+    }
+
+    public static void setShowNotif(Context ctx, boolean show) {
+        sp(ctx).edit().putBoolean(KEY_SHOW_NOTIF, show).apply();
     }
 }
